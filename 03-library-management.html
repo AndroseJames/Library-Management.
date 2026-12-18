@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Library Management</title>
+<meta name="claude:search" content="A small school library manager. Add books to the catalogue, issue them to a student with a due date, mark returns and see overdue books at a glance. Has search, status filter and summary counts.">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1d2433;--mut:#6b7488;--line:#e3e6ef;--acc:#4f46e5;--acc2:#eef0ff;--ok:#16a34a;--warn:#d97706;--bad:#dc2626}
+@media(prefers-color-scheme:dark){:root{--bg:#0f121a;--card:#181c27;--ink:#e8ebf4;--mut:#98a1b8;--line:#2a3042;--acc:#8b87ff;--acc2:#23284a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:22px 16px 48px}
+header{margin-bottom:16px}.tag{display:inline-block;font-size:12px;font-weight:600;color:var(--acc);background:var(--acc2);padding:3px 10px;border-radius:99px}
+h1{margin:8px 0 2px;font-size:26px}header p{margin:0;color:var(--mut)}h2{font-size:16px;margin:0 0 10px}h3{margin:0 0 6px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.scroll{overflow-x:auto}.muted{color:var(--mut);font-size:13px}.right{margin-left:auto}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
+textarea{width:100%;min-height:90px}
+.btn{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:8px;padding:7px 14px;background:var(--acc);color:#fff}
+.btn:hover{filter:brightness(1.1)}.btn.sec{background:var(--acc2);color:var(--acc)}.btn.danger{background:transparent;color:var(--bad);padding:4px 8px}
+.btn.sm{padding:3px 9px;font-size:13px}
+table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--acc2);color:var(--acc)}
+.pill.ok{background:#16a34a22;color:var(--ok)}.pill.warn{background:#d9770622;color:var(--warn)}.pill.bad{background:#dc262622;color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}.stat b{display:block;font-size:24px}.stat span{font-size:12px;color:var(--mut)}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--acc2);color:var(--acc);border-radius:99px;padding:2px 10px;font-size:13px;margin:2px}
+.chip button{border:0;background:none;color:inherit;cursor:pointer;padding:0;font-size:14px}
+.empty{color:var(--mut);padding:18px;text-align:center}
+</style></head><body>
+<main><header><span class="tag">June collection &middot; Class widget</span><h1>Library Management</h1><p>Add books, issue them to students, track due dates and returns.</p></header><div id="app"></div></main>
+<script>
+const KEY='library-management';
+
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const S={get(d){try{const v=localStorage.getItem(KEY);return v?JSON.parse(v):d}catch(e){return d}},set(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}},clear(){try{localStorage.removeItem(KEY)}catch(e){}}};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const uid=()=>Math.random().toString(36).slice(2,9);
+const daysBetween=(a,b)=>Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5);
+const addDays=(s,n)=>{const d=new Date(s+'T00:00');d.setDate(d.getDate()+n);return ymd(d)};
+const fmt=s=>s?new Date(s+'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'';
+const inr=n=>'₹'+Number(n).toLocaleString('en-IN');
+function on(ev,sel,fn){document.addEventListener(ev,e=>{const t=e.target.closest(sel);if(t)fn(t,e)})}
+
+
+let st=S.get(null)||{books:[['Wings of Fire','A.P.J. Abdul Kalam'],['Malgudi Days','R.K. Narayan'],['A Brief History of Time','Stephen Hawking'],['Panchatantra Tales','Vishnu Sharma'],['The Jungle Book','Rudyard Kipling'],['Discovery of India','Jawaharlal Nehru'],['Gitanjali','Rabindranath Tagore'],['Charlotte’s Web','E.B. White']].map(([t,a])=>({id:uid(),t,a,who:'',due:''}))};
+if(!S.get(null)){st.books[1].who='Meera (8-A)';st.books[1].due=addDays(today(),-3);st.books[4].who='Rohan (8-B)';st.books[4].due=addDays(today(),6);}
+let q='',fl='all';
+const save=()=>{S.set(st);list()};
+const state=b=>!b.who?'avail':(b.due<today()?'over':'issued');
+function list(){
+ const B=st.books,c={avail:0,issued:0,over:0};B.forEach(b=>c[state(b)]++);
+ $('#stats').innerHTML=`<div class="stat"><b>${B.length}</b><span>Total books</span></div><div class="stat"><b>${c.avail}</b><span>Available</span></div><div class="stat"><b>${c.issued+c.over}</b><span>Issued</span></div><div class="stat"><b style="color:var(--bad)">${c.over}</b><span>Overdue</span></div>`;
+ $('#sel').innerHTML=B.filter(b=>!b.who).map(b=>`<option value="${b.id}">${esc(b.t)}</option>`).join('')||'<option value="">No book available</option>';
+ const s=q.toLowerCase();
+ const rows=B.filter(b=>(fl=='all'||state(b)==fl)&&(!s||(b.t+b.a+b.who).toLowerCase().includes(s)));
+ $('#rows').innerHTML=rows.map(b=>{const s=state(b);return `<tr><td><b>${esc(b.t)}</b><div class="muted">${esc(b.a)}</div></td><td><span class="pill ${s=='avail'?'ok':s=='over'?'bad':'warn'}">${s=='avail'?'Available':s=='over'?'Overdue':'Issued'}</span></td><td>${esc(b.who)||'&mdash;'}</td><td>${b.due?fmt(b.due):'&mdash;'}</td><td style="text-align:right">${b.who?`<button class="btn sm sec" data-ret="${b.id}">Return</button>`:''}<button class="btn danger" data-del="${b.id}" title="Remove">&times;</button></td></tr>`}).join('')||'<tr><td colspan="5" class="empty">No books match.</td></tr>';
+}
+$('#app').innerHTML=`<div class="stats" id="stats"></div>
+<div class="grid"><form class="card" id="fi"><h2>Issue a book</h2><div class="row"><select id="sel" style="flex:1"></select><input id="who" placeholder="Student (e.g. Anu, 7-C)" required><select id="days"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="21">21 days</option></select><button class="btn">Issue</button></div></form>
+<form class="card" id="fa"><h2>Add to catalogue</h2><div class="row"><input id="t" placeholder="Title" required><input id="a" placeholder="Author" required><button class="btn sec">Add</button></div></form></div>
+<div class="card"><div class="row" style="margin-bottom:8px"><input id="q" placeholder="Search title, author, student" style="flex:1"><select id="fl"><option value="all">All</option><option value="avail">Available</option><option value="issued">Issued</option><option value="over">Overdue</option></select></div><div class="scroll"><table><thead><tr><th>Book</th><th>Status</th><th>Borrower</th><th>Due</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>`;
+on('submit','#fi',(f,e)=>{e.preventDefault();const b=st.books.find(x=>x.id==$('#sel').value);if(!b)return;b.who=$('#who').value.trim();b.due=addDays(today(),+$('#days').value);$('#who').value='';save()});
+on('submit','#fa',(f,e)=>{e.preventDefault();st.books.unshift({id:uid(),t:$('#t').value.trim(),a:$('#a').value.trim(),who:'',due:''});f.reset();save()});
+on('click','[data-ret]',b=>{const x=st.books.find(k=>k.id==b.dataset.ret);x.who='';x.due='';save()});
+on('click','[data-del]',b=>{st.books=st.books.filter(k=>k.id!=b.dataset.del);save()});
+on('input','#q',i=>{q=i.value;list()});on('change','#fl',i=>{fl=i.value;list()});
+list();
+
+</script></body></html>
